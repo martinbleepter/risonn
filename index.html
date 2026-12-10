@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+<title>RISONN</title>
+<meta name="theme-color" content="#5E0B15" />
+<meta name="description" content="RISONN — a pocket canvas for reading .md and .skill files." />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="RISONN" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --cream:#F5EFED;
+  --wine:#5E0B15;
+  --sheet:#FFFCFB;
+  --ink:#3A1218;
+  --line:rgba(94,11,21,.13);
+  --dot:rgba(94,11,21,.17);
+  --bar:rgba(245,239,237,.82);
+}
+html,body{height:100%}
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:var(--cream);
+  color:var(--wine);
+  display:flex;flex-direction:column;
+  height:100vh;height:100dvh;
+  overflow:hidden;overscroll-behavior:none;
+  -webkit-font-smoothing:antialiased;
+  padding-top:env(safe-area-inset-top);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+/* ---------- header ---------- */
+header{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:14px 16px 12px}
+.logo{
+  font-family:"Oswald",Impact,"Arial Narrow",sans-serif;
+  font-weight:600;font-size:19px;letter-spacing:.34em;line-height:1;
+  text-transform:uppercase;color:var(--wine);margin-right:auto;
+}
+.pill{
+  font-size:11.5px;letter-spacing:.04em;padding:6px 11px;border-radius:99px;
+  background:rgba(94,11,21,.07);color:rgba(94,11,21,.72);
+  max-width:36vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.icon{
+  width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
+  border:1px solid var(--line);background:rgba(255,255,255,.55);color:var(--wine);
+}
+.icon:active{background:rgba(94,11,21,.08)}
+.icon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.btn{
+  display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 18px;border-radius:99px;
+  background:var(--wine);color:var(--cream);
+  font-size:12px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
+  box-shadow:0 6px 18px -8px rgba(94,11,21,.75);
+}
+.btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
+.btn:active{transform:translateY(1px)}
+
+/* ---------- canvas stage ---------- */
+#stage{
+  position:relative;flex:1 1 auto;overflow:hidden;
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  background-color:var(--cream);
+  background-image:radial-gradient(var(--dot) 1.1px, transparent 1.1px);
+  background-size:22px 22px;
+  cursor:grab;
+}
+#stage.dragging{cursor:grabbing}
+
+#sheet{
+  position:absolute;top:0;left:0;
+  width:min(680px, calc(100vw - 32px));
+  transform-origin:0 0;will-change:transform;
+  background:var(--sheet);
+  border-radius:16px;
+  padding:32px 26px 56px;
+  box-shadow:0 1px 2px rgba(94,11,21,.07), 0 24px 60px -24px rgba(94,11,21,.45);
+  display:none;
+}
+body.has-doc #sheet{display:block}
+
+/* ---------- empty state ---------- */
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center}
+body.has-doc #empty{display:none}
+.empty-inner{max-width:300px}
+.empty-mark{
+  font-family:"Oswald",Impact,sans-serif;font-weight:700;font-size:58px;line-height:1;
+  letter-spacing:.08em;color:var(--wine);opacity:.16;margin-bottom:12px;
+}
+#empty h2{font-family:"Oswald",sans-serif;font-size:16px;letter-spacing:.07em;text-transform:uppercase;margin:0 0 8px;font-weight:600}
+#empty p{margin:0 0 20px;font-size:13.5px;line-height:1.6;color:rgba(94,11,21,.6)}
+
+/* ---------- footer ---------- */
+footer{
+  flex:0 0 auto;display:flex;align-items:center;gap:8px;
+  padding:10px 14px 12px;
+  background:var(--bar);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);
+}
+.spacer{flex:1 1 auto}
+
+/* ---------- markdown ---------- */
+.md{font-size:16px;line-height:1.68;color:var(--ink);overflow-wrap:break-word;word-break:break-word}
+.md > *:first-child{margin-top:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{
+  font-family:"Oswald",Impact,sans-serif;font-weight:600;color:var(--wine);
+  line-height:1.22;letter-spacing:.01em;margin:1.7em 0 .55em;
+}
+.md h1{font-size:1.9em;margin-top:.1em}
+.md h2{font-size:1.4em;padding-bottom:.3em;border-bottom:1px solid var(--line)}
+.md h3{font-size:1.16em}
+.md h4,.md h5,.md h6{font-size:1em;letter-spacing:.09em;text-transform:uppercase}
+.md p{margin:0 0 1.05em}
+.md a{color:var(--wine);text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px}
+.md strong{font-weight:700;color:var(--wine)}
+.md code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:.85em;background:rgba(94,11,21,.07);
+  padding:.16em .42em;border-radius:5px;color:var(--wine);
+}
+.md pre{
+  background:rgba(94,11,21,.055);border:1px solid var(--line);border-radius:11px;
+  padding:14px 16px;overflow-x:auto;margin:0 0 1.25em;
+  font-size:13px;line-height:1.6;-webkit-overflow-scrolling:touch;
+}
+.md pre code{background:none;padding:0;font-size:inherit;color:var(--ink)}
+.md blockquote{
+  margin:0 0 1.2em;padding:.15em 0 .15em 16px;
+  border-left:3px solid var(--wine);color:rgba(94,11,21,.75);
+}
+.md blockquote p:last-child{margin-bottom:0}
+.md ul,.md ol{padding-left:1.35em;margin:0 0 1.15em}
+.md li{margin:.32em 0}
+.md li::marker{color:rgba(94,11,21,.55)}
+.md hr{border:0;height:1px;background:var(--line);margin:2.2em 0}
+.md img{max-width:100%;height:auto;border-radius:9px;display:block;margin:0 0 1em}
+.md del{opacity:.6}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:22px}
+.meta span{
+  font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  padding:4px 10px;border-radius:99px;border:1px solid var(--line);
+  color:rgba(94,11,21,.68);background:rgba(94,11,21,.03);
+}
+
+/* ---------- drawer ---------- */
+#scrim{
+  position:fixed;inset:0;background:rgba(94,11,21,.34);
+  opacity:0;pointer-events:none;transition:opacity .25s;z-index:19;
+}
+#scrim.on{opacity:1;pointer-events:auto}
+#drawer{
+  position:fixed;left:0;right:0;bottom:0;z-index:20;
+  background:var(--sheet);border-radius:22px 22px 0 0;
+  box-shadow:0 -24px 60px -20px rgba(94,11,21,.5);
+  transform:translateY(105%);
+  transition:transform .3s cubic-bezier(.32,.72,.28,1);
+  max-height:72dvh;display:flex;flex-direction:column;
+  padding-bottom:calc(14px + env(safe-area-inset-bottom));
+}
+#drawer.open{transform:none}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 10px}
+.drawer-head h3{margin:0;font-family:"Oswald",sans-serif;font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;font-weight:600}
+#list{overflow:auto;padding:0 12px;-webkit-overflow-scrolling:touch}
+.row{display:flex;align-items:center;gap:4px;border-radius:13px}
+.row.on{background:rgba(94,11,21,.065)}
+.row-main{flex:1;text-align:left;padding:13px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.row-name{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-meta{font-size:10.5px;letter-spacing:.07em;color:rgba(94,11,21,.5);text-transform:uppercase}
+.row-del{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:rgba(94,11,21,.45);font-size:19px;flex:0 0 auto}
+.row-del:active{background:rgba(94,11,21,.09)}
+.empty-list{padding:22px 14px;font-size:13px;color:rgba(94,11,21,.5);margin:0}
+
+/* ---------- toast ---------- */
+#toast{
+  position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));
+  transform:translate(-50%,10px);opacity:0;pointer-events:none;
+  background:var(--wine);color:var(--cream);
+  padding:10px 18px;border-radius:99px;font-size:12.5px;letter-spacing:.03em;
+  transition:opacity .25s, transform .25s;z-index:40;max-width:80vw;text-align:center;
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Risonn</div>
+  <div class="pill" id="docTitle">no file</div>
+  <button class="icon" id="filesBtn" aria-label="Your files">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h11"/></svg>
+  </button>
+</header>
+
+<main id="stage" aria-label="Document canvas">
+  <div id="sheet">
+    <div id="meta" class="meta" hidden></div>
+    <article id="doc" class="md"></article>
+  </div>
+
+  <div id="empty">
+    <div class="empty-inner">
+      <div class="empty-mark">R</div>
+      <h2>Open a .md or .skill file</h2>
+      <p>Drop it on the canvas or tap Open. Nothing leaves your device.</p>
+      <button class="btn" id="openBtn2">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Open file
+      </button>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <button class="btn" id="openBtn">
+    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    Open
+  </button>
+  <div class="spacer"></div>
+  <button class="icon" id="fitBtn" aria-label="Fit page">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <button class="icon" id="zoomOut" aria-label="Zoom out">
+    <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+  </button>
+  <button class="icon" id="zoomIn" aria-label="Zoom in">
+    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</footer>
+
+<div id="scrim"></div>
+<aside id="drawer" aria-label="Files">
+  <div class="drawer-head">
+    <h3>Library</h3>
+    <button class="icon" id="closeDrawer" aria-label="Close" style="width:34px;height:34px">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div id="list"></div>
+</aside>
+
+<div id="toast" role="status"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============ refs ============ */
+const stage   = document.getElementById('stage');
+const sheet   = document.getElementById('sheet');
+const docEl   = document.getElementById('doc');
+const metaEl  = document.getElementById('meta');
+const titleEl = document.getElementById('docTitle');
+const drawer  = document.getElementById('drawer');
+const scrim   = document.getElementById('scrim');
+const listEl  = document.getElementById('list');
+const toastEl = document.getElementById('toast');
+
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const esc = s => String(s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+  .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+let toastTimer;
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>toastEl.classList.remove('on'), 2400);
+}
+
+/* ============ tiny markdown ============ */
+function inline(t){
+  t = esc(t);
+  t = t.replace(/`([^`]+)`/g, (m,c)=>'<code>'+c+'</code>');
+  t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, '<img alt="$1" src="$2" loading="lazy">');
+  t = t.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  t = t.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  t = t.replace(/(^|[^\w*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+  t = t.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  t = t.replace(/(^|[^\w_])_([^_\n]+)_(?!_)/g, '$1<em>$2</em>');
+  t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  return t;
+}
+
+function renderMD(src){
+  const blocks = [];
+  src = String(src).replace(/\r\n?/g,'\n');
+  src = src.replace(/^[ \t]*```[^\n]*\n([\s\S]*?)^[ \t]*```[ \t]*$/gm, (m, code) => {
+    blocks.push('<pre><code>' + esc(code.replace(/\n$/,'')) + '</code></pre>');
+    return '\u0000' + (blocks.length-1) + '\u0000';
+  });
+
+  const lines = src.split('\n');
+  const out = [];
+  let i = 0;
+
+  const isBlockStart = l =>
+    /^\s{0,3}(#{1,6}\s|>|([-*+]|\d+[.)])\s)/.test(l) ||
+    /^\u0000\d+\u0000\s*$/.test(l);
+
+  while(i < lines.length){
+    const line = lines[i];
+
+    const ph = line.match(/^\u0000(\d+)\u0000\s*$/);
+    if(ph){ out.push(blocks[+ph[1]]); i++; continue; }
+
+    if(!line.trim()){ i++; continue; }
+
+    let m = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if(m){
+      const lv = Math.min(m[1].length, 6);
+      out.push('<h'+lv+'>'+inline(m[2])+'</h'+lv+'>');
+      i++; continue;
+    }
+
+    if(/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)){ out.push('<hr>'); i++; continue; }
+
+    if(/^\s{0,3}>/.test(line)){
+      const buf = [];
+      while(i < lines.length && /^\s{0,3}>/.test(lines[i])){
+        buf.push(lines[i].replace(/^\s{0,3}>\s?/,'')); i++;
+      }
+      out.push('<blockquote>'+renderMD(buf.join('\n'))+'</blockquote>');
+      continue;
+    }
+
+    if(/^\s{0,3}([-*+]|\d+[.)])\s+/.test(line)){
+      const ordered = /^\s{0,3}\d+[.)]\s+/.test(line);
+      const items = [];
+      while(i < lines.length){
+        const l = lines[i];
+        const mm = l.match(/^\s{0,3}([-*+]|\d+[.)])\s+(.*)$/);
+        if(!mm) break;
+        if(/^\s{0,3}\d+[.)]\s+/.test(l) !== ordered) break;
+        items.push(mm[2]); i++;
+        while(i < lines.length && lines[i].trim() && !isBlockStart(lines[i])){
+          items[items.length-1] += ' ' + lines[i].trim(); i++;
+        }
+      }
+      const tag = ordered ? 'ol' : 'ul';
+      out.push('<'+tag+'>' + items.map(t=>'<li>'+inline(t)+'</li>').join('') + '</'+tag+'>');
+      continue;
+    }
+
+    const buf = [];
+    while(i < lines.length && lines[i].trim() && !isBlockStart(lines[i])){
+      buf.push(lines[i].trim()); i++;
+    }
+    if(!buf.length){ buf.push(lines[i].trim()); i++; }
+    out.push('<p>'+inline(buf.join(' '))+'</p>');
+  }
+  return out.join('\n');
+}
+
+function splitFrontmatter(text){
+  const m = String(text).match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/);
+  if(!m) return { body: text, meta: null };
+  const meta = {};
+  m[1].split(/\r?\n/).forEach(line=>{
+    const mm = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if(mm) meta[mm[1]] = mm[2].replace(/^["']|["']$/g,'').trim();
+  });
+  return { body: String(text).slice(m[0].length), meta };
+}
+
+/* ============ storage ============ */
+const KEY = 'risonn.v1';
+let docs = [];
+let activeId = null;
+
+function loadStore(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw){
+      const d = JSON.parse(raw);
+      docs = Array.isArray(d.docs) ? d.docs : [];
+      activeId = d.activeId || null;
+    }
+  }catch(e){ docs = []; }
+}
+function saveStore(){
+  try{ localStorage.setItem(KEY, JSON.stringify({ docs, activeId })); }
+  catch(e){ toast('Storage is full — file kept in memory only'); }
+}
+const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36);
+
+/* ============ view transform ============ */
+let view = { x: 0, y: 0, s: 1 };
+
+function apply(){
+  sheet.style.transform = 'translate3d(' + view.x + 'px,' + view.y + 'px,0) scale(' + view.s + ')';
+  stage.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
+}
+
+function fitWidth(){
+  const W = stage.clientWidth;
+  const sw = sheet.offsetWidth || 1;
+  const s = Math.min(1, (W - 24) / sw);
+  view = { s: s, x: Math.round((W - sw * s) / 2), y: 16 };
+  apply();
+}
+
+function fitPage(){
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const sw = sheet.offsetWidth || 1, sh = sheet.offsetHeight || 1;
+  const s = clamp(Math.min((W - 34) / sw, (H - 34) / sh), 0.12, 1);
+  view = {
+    s: s,
+    x: (W - sw * s) / 2,
+    y: Math.max(16, (H - sh * s) / 2)
+  };
+  apply();
+}
+
+function zoomAt(cx, cy, k){
+  const r = stage.getBoundingClientRect();
+  const mx = cx - r.left, my = cy - r.top;
+  const s = clamp(view.s * k, 0.12, 5);
+  view.x = mx - (mx - view.x) * (s / view.s);
+  view.y = my - (my - view.y) * (s / view.s);
+  view.s = s;
+  apply();
+}
+
+/* ============ gestures ============ */
+const pointers = new Map();
+let gesture = null, tapTarget = null, tapMoved = 0, lastTap = 0;
+
+const dist = (a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+
+function beginGesture(){
+  const p = [...pointers.values()];
+  if(p.length === 1){
+    gesture = { type:'pan', sv:{...view}, px:p[0].x, py:p[0].y };
+  } else if(p.length >= 2){
+    gesture = {
+      type:'pinch', sv:{...view},
+      d: Math.max(1, dist(p[0],p[1])),
+      cx: (p[0].x+p[1].x)/2,
+      cy: (p[0].y+p[1].y)/2
+    };
+  } else {
+    gesture = null;
+  }
+}
+
+stage.addEventListener('pointerdown', e => {
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  if(e.target.closest('#empty')) return;
+  if(pointers.size === 0){
+    tapTarget = e.target;
+    tapMoved = 0;
+  }
+  try{ stage.setPointerCapture(e.pointerId); }catch(_){}
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  beginGesture();
+  stage.classList.add('dragging');
+});
+
+stage.addEventListener('pointermove', e => {
+  if(!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  tapMoved += Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+
+  if(!gesture) return;
+  const p = [...pointers.values()];
+
+  if(gesture.type === 'pan' && p.length === 1){
+    view.x = gesture.sv.x + (p[0].x - gesture.px);
+    view.y = gesture.sv.y + (p[0].y - gesture.py);
+    apply();
+  } else if(gesture.type === 'pinch' && p.length >= 2){
+    const d = Math.max(1, dist(p[0], p[1]));
+    const cx = (p[0].x + p[1].x) / 2;
+    const cy = (p[0].y + p[1].y) / 2;
+    const r = stage.getBoundingClientRect();
+    const mx = cx - r.left, my = cy - r.top;
+    const s = clamp(gesture.sv.s * (d / gesture.d), 0.12, 5);
+    view.x = mx - (mx - gesture.sv.x) * (s / gesture.sv.s);
+    view.y = my - (my - gesture.sv.y) * (s / gesture.sv.s);
+    view.s = s;
+    apply();
+  }
+});
+
+function endPointer(e){
+  if(!pointers.has(e.pointerId)) return;
+  const wasLast = pointers.size === 1;
+  pointers.delete(e.pointerId);
+
+  if(pointers.size === 0){
+    stage.classList.remove('dragging');
+
+    if(wasLast && tapMoved < 9 && tapTarget){
+      const a = tapTarget.closest && tapTarget.closest('a');
+      if(a && a.href){
+        window.open(a.href, '_blank', 'noopener');
+      } else {
+        const now = Date.now();
+        if(now - lastTap < 300){ lastTap = 0; doubleTap(e.clientX, e.clientY); }
+        else lastTap = now;
+      }
+    }
+  }
+  beginGesture();
+}
+
+stage.addEventListener('pointerup', endPointer);
+stage.addEventListener('pointercancel', endPointer);
+
+function doubleTap(cx, cy){
+  if(!document.body.classList.contains('has-doc')) return;
+  if(view.s > 1.15) fitWidth();
+  else zoomAt(cx, cy, 1.9);
+}
+
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0016));
+}, { passive:false });
+
+document.getElementById('zoomIn').addEventListener('click', ()=>{
+  const r = stage.getBoundingClientRect();
+  zoomAt(r.left + r.width/2, r.top + r.height/2, 1.28);
+});
+document.getElementById('zoomOut').addEventListener('click', ()=>{
+  const r = stage.getBoundingClientRect();
+  zoomAt(r.left + r.width/2, r.top + r.height/2, 1/1.28);
+});
+document.getElementById('fitBtn').addEventListener('click', ()=>{
+  if(!document.body.classList.contains('has-doc')) return;
+  if(view.s < 0.92) fitWidth(); else fitPage();
+});
+
+/* ============ files ============ */
+const fileInput = document.createElement('input');
+fileInput.type = 'file';
+fileInput.multiple = true;
+fileInput.accept = '.md,.markdown,.mdown,.mkd,.mdx,.txt,.skill,text/markdown,text/plain';
+fileInput.style.display = 'none';
+document.body.appendChild(fileInput);
+fileInput.addEventListener('change', () => {
+  handleFiles(Array.from(fileInput.files));
+  fileInput.value = '';
+});
+
+document.getElementById('openBtn').addEventListener('click', ()=>fileInput.click());
+document.getElementById('openBtn2').addEventListener('click', ()=>fileInput.click());
+
+async function handleFiles(files){
+  if(!files.length) return;
+  let lastId = null;
+  for(const f of files){
+    let text;
+    try{ text = await f.text(); }
+    catch(err){ toast('Could not read ' + f.name); continue; }
+
+    const dupe = docs.findIndex(d => d.name === f.name);
+    if(dupe >= 0) docs.splice(dupe, 1);
+
+    const doc = { id: uid(), name: f.name, text: text, at: Date.now() };
+    docs.unshift(doc);
+    lastId = doc.id;
+  }
+  if(docs.length > 50) docs.length = 50;
+  saveStore();
+  renderList();
+  if(lastId) openDoc(lastId);
+}
+
+/* drag & drop (desktop) */
+['dragenter','dragover'].forEach(t => document.addEventListener(t, e => {
+  e.preventDefault(); stage.style.background = 'rgba(94,11,21,.05)';
+}));
+['dragleave','drop'].forEach(t => document.addEventListener(t, e => {
+  e.preventDefault(); stage.style.background = '';
+}));
+document.addEventListener('drop', e => {
+  if(e.dataTransfer && e.dataTransfer.files.length) handleFiles(Array.from(e.dataTransfer.files));
+});
+
+/* ============ render a doc ============ */
+function openDoc(id){
+  const d = docs.find(x => x.id === id);
+  if(!d) return;
+  activeId = id;
+  saveStore();
+
+  const split = splitFrontmatter(d.text);
+  docEl.innerHTML = renderMD(split.body);
+
+  const keys = split.meta ? Object.keys(split.meta) : [];
+  if(keys.length){
+    metaEl.hidden = false;
+    metaEl.innerHTML = keys.slice(0,8)
+      .map(k => '<span>' + esc(k) + ': ' + esc(split.meta[k]) + '</span>').join('');
+  } else {
+    metaEl.hidden = true;
+    metaEl.innerHTML = '';
+  }
+
+  titleEl.textContent = d.name;
+  document.body.classList.add('has-doc');
+  closeDrawer();
+  renderList();
+
+  requestAnimationFrame(() => { requestAnimationFrame(fitWidth); });
+}
+
+function renderList(){
+  if(!docs.length){
+    listEl.innerHTML = '<p class="empty-list">No files yet. Tap Open to add one.</p>';
+    return;
+  }
+  listEl.innerHTML = docs.map(d => {
+    const kb = (new Blob([d.text]).size / 1024).toFixed(1);
+    return '<div class="row' + (d.id === activeId ? ' on' : '') + '">' +
+      '<button class="row-main" data-open="' + d.id + '">' +
+        '<span class="row-name">' + esc(d.name) + '</span>' +
+        '<span class="row-meta">' + kb + ' kb</span>' +
+      '</button>' +
+      '<button class="row-del" data-del="' + d.id + '" aria-label="Remove">×</button>' +
+    '</div>';
+  }).join('');
+}
+
+listEl.addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if(del){
+    const id = del.getAttribute('data-del');
+    docs = docs.filter(d => d.id !== id);
+    if(activeId === id){
+      activeId = null;
+      document.body.classList.remove('has-doc');
+      titleEl.textContent = 'no file';
+    }
+    saveStore();
+    renderList();
+    toast('Removed');
+    return;
+  }
+  const open = e.target.closest('[data-open]');
+  if(open) openDoc(open.getAttribute('data-open'));
+});
+
+/* ============ drawer ============ */
+function openDrawer(){ renderList(); drawer.classList.add('open'); scrim.classList.add('on'); }
+function closeDrawer(){ drawer.classList.remove('open'); scrim.classList.remove('on'); }
+
+document.getElementById('filesBtn').addEventListener('click', openDrawer);
+document.getElementById('closeDrawer').addEventListener('click', closeDrawer);
+scrim.addEventListener('click', closeDrawer);
+
+/* ============ resize ============ */
+let lastW = window.innerWidth;
+window.addEventListener('resize', () => {
+  if(Math.abs(window.innerWidth - lastW) > 60){
+    lastW = window.innerWidth;
+    if(document.body.classList.contains('has-doc')) fitWidth();
+  } else {
+    apply();
+  }
+});
+
+/* ============ boot ============ */
+loadStore();
+renderList();
+apply();
+if(activeId && docs.some(d => d.id === activeId)) openDoc(activeId);
+
+/* ============ service worker ============ */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+
+})();
+</script>
+</body>
+</html>
